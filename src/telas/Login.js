@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Keyboard,
   KeyboardAvoidingView,
@@ -12,14 +13,19 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import api, { mensagensDeErro } from '../api';
+import { useAuth } from '../contextos/AuthContext';
 
 export default function Login() {
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
   const senhaInput = useRef(null);
 
-  function handleLogin() {
+  async function entrar() {
     if (!email.trim() || !senha.trim()) {
       Alert.alert(
         'Campos obrigatórios',
@@ -29,7 +35,21 @@ export default function Login() {
     }
 
     Keyboard.dismiss();
-    console.log('Login validado localmente.');
+    setErro('');
+    setCarregando(true);
+
+    try {
+      const resposta = await api.post('/auth/login', {
+        email: email.trim(),
+        senha,
+      });
+      const { token, usuario } = resposta.data;
+      await login(usuario, token);
+    } catch (e) {
+      setErro(mensagensDeErro(e).join('\n'));
+    } finally {
+      setCarregando(false);
+    }
   }
 
   return (
@@ -76,6 +96,7 @@ export default function Login() {
                 returnKeyType="next"
                 onSubmitEditing={() => senhaInput.current?.focus()}
                 accessibilityLabel="E-mail"
+                editable={!carregando}
               />
             </View>
 
@@ -94,8 +115,9 @@ export default function Login() {
                   autoCorrect={false}
                   autoComplete="current-password"
                   returnKeyType="done"
-                  onSubmitEditing={handleLogin}
+                  onSubmitEditing={entrar}
                   accessibilityLabel="Senha"
+                  editable={!carregando}
                 />
                 <Pressable
                   onPress={() => setMostrarSenha((visivel) => !visivel)}
@@ -116,18 +138,26 @@ export default function Login() {
             </View>
 
             <Pressable
-              onPress={handleLogin}
+              onPress={entrar}
+              disabled={carregando}
               style={({ pressed }) => [
                 styles.loginButton,
                 pressed && styles.loginButtonPressed,
+                carregando && styles.loginButtonDisabled,
               ]}
               accessibilityRole="button"
             >
-              <Text style={styles.loginButtonText}>Entrar</Text>
+              {carregando ? (
+                <ActivityIndicator color="#173B5E" />
+              ) : (
+                <Text style={styles.loginButtonText}>Entrar</Text>
+              )}
             </Pressable>
 
+            {erro !== '' && <Text style={styles.errorText}>{erro}</Text>}
+
             <Text style={styles.helperText}>
-              A validação da conta será conectada no próximo dia.
+              Use o mesmo e-mail e senha cadastrados na API.
             </Text>
           </View>
         </ScrollView>
@@ -275,6 +305,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0C02E',
     transform: [{ scale: 0.99 }],
   },
+  loginButtonDisabled: {
+    opacity: 0.7,
+  },
   loginButtonText: {
     color: '#173B5E',
     fontSize: 16,
@@ -283,6 +316,13 @@ const styles = StyleSheet.create({
   helperText: {
     color: '#5B7185',
     fontSize: 12,
+    lineHeight: 18,
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  errorText: {
+    color: '#B91C1C',
+    fontSize: 13,
     lineHeight: 18,
     marginTop: 16,
     textAlign: 'center',
