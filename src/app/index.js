@@ -1,68 +1,101 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
+  View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import api, { mensagensDeErro } from '../api';
+import CartaoTarefa from '../componentes/CartaoTarefa';
 
 export default function Tarefas() {
   const router = useRouter();
   const [tarefas, setTarefas] = useState([]);
   const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState('');
 
-  useEffect(() => {
-    async function carregarTarefas() {
-      try {
-        const resposta = await api.get('/tarefas');
-        setTarefas(resposta.data);
-      } catch (e) {
-        setErro(mensagensDeErro(e).join('\n'));
-      } finally {
-        setCarregando(false);
-      }
+  async function carregarTarefas() {
+    try {
+      const resposta = await api.get('/tarefas');
+      setTarefas(resposta.data);
+    } catch (e) {
+      setErro(mensagensDeErro(e).join('\n'));
+    } finally {
+      setCarregando(false);
+      setAtualizando(false);
     }
+  }
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a resposta da API é assíncrona
     carregarTarefas();
   }, []);
 
+  function atualizar() {
+    setErro('');
+    setAtualizando(true);
+    carregarTarefas();
+  }
+
+  function tentarDeNovo() {
+    setErro('');
+    setCarregando(true);
+    carregarTarefas();
+  }
+
+  if (carregando) {
+    return (
+      <View style={styles.centro}>
+        <ActivityIndicator size="large" color="#1B5E9A" />
+      </View>
+    );
+  }
+
+  if (erro !== '') {
+    return (
+      <View style={styles.centro}>
+        <Text style={styles.erro}>{erro}</Text>
+        <Pressable
+          onPress={tentarDeNovo}
+          accessibilityRole="button"
+          style={styles.botao}
+        >
+          <Text style={styles.textoBotao}>Tentar de novo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.tela} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.conteudo}>
-        {carregando && (
-          <ActivityIndicator size="large" color="#1B5E9A" />
+      <FlatList
+        data={tarefas}
+        keyExtractor={(tarefa) => String(tarefa.id)}
+        renderItem={({ item }) => (
+          <CartaoTarefa
+            tarefa={item}
+            onPress={() => router.push(`/tarefa/${item.id}`)}
+          />
         )}
-
-        {erro !== '' && <Text style={styles.erro}>{erro}</Text>}
-
-        {!carregando && erro === '' && (
+        contentContainerStyle={styles.lista}
+        ListHeaderComponent={
           <Text style={styles.resumo}>
             Você tem {tarefas.length} tarefa(s).
           </Text>
-        )}
-
-        {tarefas.map((tarefa) => (
-          <Pressable
-            key={tarefa.id}
-            onPress={() => router.push(`/tarefa/${tarefa.id}`)}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.item,
-              pressed && styles.itemPressionado,
-            ]}
-          >
-            <Text style={styles.textoItem} numberOfLines={1}>
-              {tarefa.texto ?? tarefa.titulo}
-            </Text>
-            <Text style={styles.seta}>›</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+        }
+        ListEmptyComponent={
+          <Text style={styles.vazio}>
+            Nenhuma tarefa por aqui. Puxe para baixo para atualizar.
+          </Text>
+        }
+        refreshing={atualizando}
+        onRefresh={atualizar}
+      />
     </SafeAreaView>
   );
 }
@@ -72,38 +105,42 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  conteudo: {
+  lista: {
     padding: 16,
-    gap: 8,
   },
   resumo: {
     color: '#64748B',
     fontSize: 15,
     marginBottom: 8,
   },
+  vazio: {
+    color: '#64748B',
+    fontSize: 15,
+    marginTop: 40,
+    textAlign: 'center',
+  },
+  centro: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#F8FAFC',
+  },
   erro: {
     color: '#B91C1C',
+    fontSize: 15,
+    textAlign: 'center',
   },
-  item: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: '#E2E8F0',
+  botao: {
+    backgroundColor: '#1B5E9A',
     borderRadius: 10,
-    borderWidth: 1,
-    flexDirection: 'row',
-    padding: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    marginTop: 16,
   },
-  itemPressionado: {
-    backgroundColor: '#EFF6FF',
-  },
-  textoItem: {
-    color: '#1E293B',
-    flex: 1,
+  textoBotao: {
+    color: '#FFFFFF',
     fontSize: 16,
-  },
-  seta: {
-    color: '#94A3B8',
-    fontSize: 22,
-    marginLeft: 8,
+    fontWeight: 'bold',
   },
 });
